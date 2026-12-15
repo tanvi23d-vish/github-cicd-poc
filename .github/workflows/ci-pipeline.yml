@@ -1,0 +1,38 @@
+name: My First CI Pipeline
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+
+  build:
+
+    runs-on: ubuntu-latest
+
+    steps:
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Display Message
+        run: echo "Starting CI Pipeline"
+
+      - name: Create Build Directory
+        run: mkdir -p build
+
+      - name: Generate Sample Artifact
+        run: |
+          echo "Hello from GitHub Actions" > build/app.txt
+          echo "Build completed successfully"
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: my-first-build
+          path: build/
