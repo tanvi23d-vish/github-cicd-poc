@@ -1,4 +1,4 @@
-name: My First CI CD Pipeline
+name: POC 3 - DotNet Web CI CD
 
 on:
   push:
@@ -11,49 +11,106 @@ permissions:
 
 jobs:
 
-  # JOB 1: BUILD
   build:
-    name: Build Application
+    name: Build DotNet Web Application
     runs-on: ubuntu-latest
 
     steps:
-
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Create Build Directory
-        run: mkdir -p build
+      - name: Setup DotNet SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
 
-      - name: Generate Build Artifact
+      - name: Restore Dependencies
+        run: dotnet restore DotNetWebApp/DotNetWebApp.csproj
+
+      - name: Build Application
         run: |
-          echo "Starting application build..."
-          echo "Hello from GitHub Actions" > build/app.txt
-          echo "Build completed successfully"
+          dotnet build DotNetWebApp/DotNetWebApp.csproj \
+            --configuration Release \
+            --no-restore
 
-      - name: Upload Build Artifact
+      - name: Publish Application
+        run: |
+          dotnet publish DotNetWebApp/DotNetWebApp.csproj \
+            --configuration Release \
+            --no-restore \
+            --output ./publish
+
+      - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: my-first-build
-          path: build/
+          name: dotnet-web-app
+          path: ./publish/
           if-no-files-found: error
 
-  # JOB 2: DEPLOY
   deploy:
-    name: Deploy to DEV
+    name: Simulate DEV Deployment
     needs: build
     runs-on: ubuntu-latest
     environment: DEV
 
     steps:
-
-      - name: Download Build Artifact
+      - name: Download Artifact
         uses: actions/download-artifact@v4
         with:
-          name: my-first-build
-          path: deployment/
+          name: dotnet-web-app
+          path: ./deployment/
 
-      - name: Simulate DEV Deployment
+      - name: Setup DotNet Runtime
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Start Application
         run: |
-          echo "Starting DEV deployment..."
-          cat deployment/app.txt
-          echo "Deployment completed successfully"
+          echo "Starting application..."
+
+          ASPNETCORE_URLS=http://127.0.0.1:5050 \
+            dotnet ./deployment/DotNetWebApp.dll \
+            > application.log 2>&1 &
+
+          echo $! > application.pid
+
+      - name: Verify Application
+        run: |
+          echo "Checking application health..."
+
+          for i in {1..30}; do
+            if curl --fail --silent \
+              http://127.0.0.1:5050/health \
+              > health.json; then
+              break
+            fi
+
+            sleep 1
+          done
+
+          echo "Health response:"
+          cat health.json
+
+          grep -q '"Healthy"' health.json
+
+          echo "Checking homepage..."
+
+          curl --fail --silent \
+            http://127.0.0.1:5050/ \
+            > homepage.txt
+
+          cat homepage.txt
+
+          grep -Fxq \
+            "Welcome to GitHub Actions CI/CD POC" \
+            homepage.txt
+
+          echo "Application verification successful!"
+
+      - name: Stop Application
+        if: always()
+        run: |
+          if [ -f application.pid ]; then
+            kill "$(cat application.pid)" || true
+          fi
