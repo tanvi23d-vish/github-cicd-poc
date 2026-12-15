@@ -1,4 +1,4 @@
-name: My First CI Pipeline
+name: My First CI CD Pipeline
 
 on:
   push:
@@ -12,27 +12,39 @@ permissions:
 jobs:
 
   build:
-
     runs-on: ubuntu-latest
 
     steps:
-
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Display Message
-        run: echo "Starting CI Pipeline"
-
-      - name: Create Build Directory
-        run: mkdir -p build
-
-      - name: Generate Sample Artifact
+      - name: Create Build Artifact
         run: |
+          mkdir -p build
           echo "Hello from GitHub Actions" > build/app.txt
           echo "Build completed successfully"
 
-      - name: Upload Build Artifact
+      - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: my-first-build
+          path: build/
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: DEV
+
+    steps:
+      - name: Download Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: my-first-build
+          path: deployment/
+
+      - name: Simulate DEV Deployment
+        run: |
+          echo "Starting DEV deployment..."
+          cat deployment/app.txt
+          echo "Deployment completed successfully"
           path: build/
